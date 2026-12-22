@@ -17,6 +17,14 @@ interface AjanKaynak {
   son_tarama: string | null;
 }
 
+interface Marka {
+  id: string | number;
+  ad?: string;
+  isim?: string;
+  marka_adi?: string;
+  name?: string;
+}
+
 const BOS_FORM = {
   site_adi: '',
   fayd_marka: '',
@@ -28,8 +36,13 @@ const BOS_FORM = {
   detay_selector: '',
 };
 
+function markaAdiGetir(m: Marka): string {
+  return m.ad || m.isim || m.marka_adi || m.name || String(m.id);
+}
+
 export default function AjanKontrolPage() {
   const [kaynaklar, setKaynaklar] = useState<AjanKaynak[]>([]);
+  const [markalar, setMarkalar] = useState<Marka[]>([]);
   const [kuyrukSayisi, setKuyrukSayisi] = useState(0);
   const [calisiyor, setCalisiyor] = useState(false);
   const [mesaj, setMesaj] = useState('');
@@ -38,17 +51,24 @@ export default function AjanKontrolPage() {
   const [form, setForm] = useState(BOS_FORM);
 
   async function verileriGetir() {
-    const { data: kData } = await supabase
-      .from('ajan_kaynaklar')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    const { count } = await supabase
-      .from('ajan_onay_kuyrugu')
-      .select('*', { count: 'exact', head: true })
-      .eq('durum', 'bekliyor');
+    const [{ data: kData }, { data: mData }, { count }] = await Promise.all([
+      supabase
+        .from('ajan_kaynaklar')
+        .select('*')
+        .order('created_at', { ascending: false }),
+      supabase.from('marka').select('*'), // Tablo adın 'markalar' ise burayı değiştir
+      supabase
+        .from('ajan_onay_kuyrugu')
+        .select('*', { count: 'exact', head: true })
+        .eq('durum', 'bekliyor'),
+    ]);
 
     setKaynaklar((kData as AjanKaynak[]) || []);
+
+    const siraliMarkalar = ((mData as Marka[]) || []).sort((a, b) =>
+      markaAdiGetir(a).localeCompare(markaAdiGetir(b), 'tr')
+    );
+    setMarkalar(siraliMarkalar);
     setKuyrukSayisi(count || 0);
   }
 
@@ -118,6 +138,11 @@ export default function AjanKontrolPage() {
     verileriGetir();
   }
 
+  function iddenMarkaAdi(id: string): string {
+    const bulunan = markalar.find((m) => String(m.id) === String(id));
+    return bulunan ? markaAdiGetir(bulunan) : id;
+  }
+
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
@@ -162,7 +187,7 @@ export default function AjanKontrolPage() {
               <label className="block font-medium mb-1">Site Adı *</label>
               <input
                 required
-                placeholder="Örn: World Kampanyaları"
+                placeholder="Örn: Türk Telekom Kampanyaları"
                 value={form.site_adi}
                 onChange={(e) => setForm({ ...form, site_adi: e.target.value })}
                 className="w-full p-2 border rounded bg-white"
@@ -170,14 +195,20 @@ export default function AjanKontrolPage() {
             </div>
 
             <div>
-              <label className="block font-medium mb-1">Marka ID (fayd_marka) *</label>
-              <input
+              <label className="block font-medium mb-1">Marka (fayd_marka) *</label>
+              <select
                 required
-                placeholder="Örn: world veya marka tablosundaki ID"
                 value={form.fayd_marka}
                 onChange={(e) => setForm({ ...form, fayd_marka: e.target.value })}
                 className="w-full p-2 border rounded bg-white"
-              />
+              >
+                <option value="">-- Marka Seçin --</option>
+                {markalar.map((m) => (
+                  <option key={String(m.id)} value={String(m.id)}>
+                    {markaAdiGetir(m)}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="md:col-span-2">
@@ -185,7 +216,7 @@ export default function AjanKontrolPage() {
               <input
                 required
                 type="url"
-                placeholder="https://www.worldcard.com.tr/kampanyalar"
+                placeholder="https://..."
                 value={form.liste_url}
                 onChange={(e) => setForm({ ...form, liste_url: e.target.value })}
                 className="w-full p-2 border rounded bg-white"
@@ -218,7 +249,7 @@ export default function AjanKontrolPage() {
               <label className="block font-medium mb-1">Detay Başlık Seçici (baslik_selector) *</label>
               <input
                 required
-                placeholder="Örn: h1.campaign-title"
+                placeholder="Örn: h1"
                 value={form.baslik_selector}
                 onChange={(e) => setForm({ ...form, baslik_selector: e.target.value })}
                 className="w-full p-2 border rounded bg-white font-mono"
@@ -291,7 +322,7 @@ export default function AjanKontrolPage() {
           <thead className="bg-gray-50 border-b">
             <tr>
               <th className="p-3">Site Adı</th>
-              <th className="p-3">Marka ID</th>
+              <th className="p-3">Marka</th>
               <th className="p-3">Son Tarama</th>
               <th className="p-3">Durum</th>
               <th className="p-3 text-right">İşlem</th>
@@ -310,7 +341,7 @@ export default function AjanKontrolPage() {
                     {k.site_adi}
                   </a>
                 </td>
-                <td className="p-3 text-gray-500 font-mono text-xs">{k.fayd_marka}</td>
+                <td className="p-3 text-gray-700 font-medium">{iddenMarkaAdi(k.fayd_marka)}</td>
                 <td className="p-3 text-gray-500">
                   {k.son_tarama
                     ? new Date(k.son_tarama).toLocaleString('tr-TR')
