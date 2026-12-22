@@ -1,0 +1,22 @@
+name: biKodVardi Haftalik Firsat Ajani
+
+on:
+  schedule:
+    - cron: '0 1 * * 1' # Her Pazartesi 01:00 UTC (Türkiye saatiyle 04:00)
+  workflow_dispatch:     # İstediğin zaman elle çalıştırmak için
+
+jobs:
+  tara:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install @supabase/supabase-js playwright
+      - run: npx playwright install chromium
+      - name: Ajanı Çalıştır
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/haftalik-ajan.mjs
